@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ANATOMIX 3D — Interactive Human Anatomy Laboratory</title>
+  <link rel="stylesheet" href="/static/css/styles.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "/static/vendor/three/three.module.min.js",
+        "three/addons/": "/static/vendor/three/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- Full-bleed 3D WebGL Canvas Container -->
+    <div id="viewport-container" class="viewport-container">
+      <canvas id="anatomy-canvas"></canvas>
+      <div id="labels-overlay" class="labels-overlay"></div>
+    </div>
+
+    <!-- Hover Tooltip -->
+    <div id="hover-tooltip" class="hover-tooltip hidden" role="status" aria-live="polite">
+      <span id="tooltip-system" class="tooltip-system"></span>
+      <div id="tooltip-name" class="tooltip-name"></div>
+      <div id="tooltip-latin" class="tooltip-latin"></div>
+    </div>
+
+    <!-- Loading Overlay -->
+    <div id="loading-overlay" class="loading-overlay">
+      <div class="loading-card glass-panel">
+        <div class="loader-ring"></div>
+        <h2>Initializing 3D Anatomy Laboratory</h2>
+        <p id="loading-status">Loading high-detail GLB anatomical systems...</p>
+        <div class="loading-bar-track">
+          <div id="loading-bar-fill" class="loading-bar-fill" style="width: 0%"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Top Header HUD -->
+    <header class="top-hud glass-panel">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+            <path d="M12 2v20M7 5c3 2.5 7 2.5 10 0M7 19c3-2.5 7-2.5 10 0M6 12c4-2 8 2 12 0" stroke-linecap="round"/>
+            <circle cx="12" cy="12" r="9.5" stroke-opacity="0.35"/>
+          </svg>
+        </div>
+        <div>
+          <div class="brand-title">ANATOMIX <span class="brand-accent">3D</span></div>
+          <div class="brand-subtitle">98 Structures · 10 Systems · 500 Quiz Lab</div>
+        </div>
+      </div>
+
+      <!-- Global Search -->
+      <div class="search-wrap">
+        <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="11" cy="11" r="7"/>
+          <path d="m20 20-3.5-3.5" stroke-linecap="round"/>
+        </svg>
+        <input
+          id="anatomy-search"
+          type="search"
+          placeholder="Search 98 muscles, nerves, organs, micro-functions... ( / )"
+          autocomplete="off"
+        />
+        <div id="search-results" class="search-results glass-panel hidden"></div>
+      </div>
+
+      <!-- Top Laboratory Toggles -->
+      <div class="hud-actions">
+        <button id="btn-body-shell" class="hud-pill active" title="Toggle Outer Body Contour">
+          <span class="dot"></span> Body Shell
+        </button>
+        <button id="btn-xray" class="hud-pill" title="Toggle X-Ray Translucent Mode">
+          X-Ray
+        </button>
+        <button id="btn-labels" class="hud-pill" title="Toggle 3D Anatomical Pin Labels">
+          3D Labels
+        </button>
+        <button id="btn-physiology" class="hud-pill active" title="Toggle Heartbeat, Breathing & Neural Pulse">
+          Vital Pulse
+        </button>
+        <button id="btn-quiz" class="hud-pill accent-pill" title="Launch 500-Question Medical Lab Quiz">
+          500 Lab Quiz
+        </button>
+        <button id="btn-zen" class="icon-btn" title="Toggle HUD Panels (Zen View)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+            <rect x="3" y="4" width="18" height="16" rx="2"/>
+            <path d="M9 4v16M15 4v16" stroke-opacity="0.45"/>
+          </svg>
+        </button>
+        <button id="btn-fullscreen" class="icon-btn" title="Fullscreen Mode">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+            <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Left Panel: Systems Hierarchy & Layer Exploration -->
+    <aside id="left-panel" class="side-panel left-panel glass-panel">
+      <div class="panel-tabs">
+        <button class="tab-btn active" data-tab="systems">Body Systems</button>
+        <button class="tab-btn" data-tab="layers">Layer Lab</button>
+        <button id="btn-collapse-left" class="collapse-btn" title="Collapse Panel">‹</button>
+      </div>
+
+      <!-- Systems Tab -->
+      <div id="tab-systems" class="tab-content active">
+        <div class="preset-strip">
+          <button class="preset-chip active" data-preset="clinical">Clinical</button>
+          <button class="preset-chip" data-preset="all">All 10 Systems</button>
+          <button class="preset-chip" data-preset="musculoskeletal">All Muscles + Bones</button>
+          <button class="preset-chip" data-preset="neurovascular">Nerves + Vessels</button>
+          <button class="preset-chip" data-preset="visceral">Deep Organs</button>
+        </div>
+
+        <div class="panel-toolbar">
+          <button id="btn-show-all" class="mini-btn">Show All</button>
+          <button id="btn-hide-all" class="mini-btn">Hide All</button>
+          <span id="visible-count" class="stat-badge">0 active</span>
+        </div>
+
+        <div id="systems-list" class="systems-list"></div>
+      </div>
+
+      <!-- Layer Exploration Tab -->
+      <div id="tab-layers" class="tab-content">
+        <div class="layer-section">
+          <div class="layer-header">
+            <h3>Anatomical Depth Peeler</h3>
+            <span id="peel-depth-label" class="cyan-tag">All Depths</span>
+          </div>
+          <p class="layer-hint">Peel away superficial tissues sequentially to expose deep viscera and the central nervous core.</p>
+          <input id="slider-peel" type="range" min="0" max="5" step="1" value="0" class="lab-slider" />
+          <div class="depth-steps">
+            <span>Skin</span><span>Muscle</span><span>Bone</span><span>Viscera</span><span>Vessels</span><span>Core</span>
+          </div>
+        </div>
+
+        <div class="layer-section">
+          <div class="layer-header">
+            <h3>3D Layer Separation (Explode)</h3>
+            <span id="explode-val" class="cyan-tag">0%</span>
+          </div>
+          <p class="layer-hint">Separate anatomical systems in 3D space along coronal &amp; lateral planes for unobstructed study.</p>
+          <input id="slider-explode" type="range" min="0" max="100" step="1" value="0" class="lab-slider" />
+        </div>
+
+        <div class="layer-section">
+          <div class="layer-header">
+            <h3>Cross-Section Slicer</h3>
+            <label class="switch">
+              <input id="toggle-slice" type="checkbox" />
+              <span class="slider-round"></span>
+            </label>
+          </div>
+          <p class="layer-hint">Slice live WebGL clipping planes through organs, skeleton, and cranial vault.</p>
+          <div class="slice-axes">
+            <button class="axis-btn active" data-axis="y">Axial (Y)</button>
+            <button class="axis-btn" data-axis="x">Sagittal (X)</button>
+            <button class="axis-btn" data-axis="z">Coronal (Z)</button>
+            <button id="btn-slice-flip" class="axis-btn" title="Flip Cutting Direction">Flip</button>
+          </div>
+          <input id="slider-slice" type="range" min="0" max="100" step="1" value="55" class="lab-slider" disabled />
+        </div>
+
+        <div class="layer-section">
+          <div class="layer-header">
+            <h3>Body Shell Opacity</h3>
+            <span id="shell-opacity-val" class="cyan-tag">18%</span>
+          </div>
+          <input id="slider-shell-opacity" type="range" min="0" max="80" step="1" value="18" class="lab-slider" />
+        </div>
+
+        <button id="btn-reset-layers" class="primary-outline-btn">Reset Layer Exploration</button>
+      </div>
+    </aside>
+
+    <!-- Mobile / Collapsed Left Toggle -->
+    <button id="btn-expand-left" class="floating-toggle left-toggle glass-panel hidden" title="Open Systems & Layers">
+      Systems &amp; Layers ›
+    </button>
+
+    <!-- Right Panel: Detailed Anatomical & Physiological Inspector -->
+    <aside id="right-panel" class="side-panel right-panel glass-panel">
+      <div class="inspector-header">
+        <div>
+          <span id="insp-system-badge" class="system-badge">ANATOMY INSPECTOR</span>
+          <h2 id="insp-title">Select Any Structure</h2>
+          <div id="insp-latin" class="insp-latin">Explore 98 3D bones, muscles, nerves, vessels &amp; organs</div>
+        </div>
+        <button id="btn-collapse-right" class="collapse-btn" title="Collapse Inspector">›</button>
+      </div>
+
+      <div id="insp-empty" class="insp-empty">
+        <div class="empty-orbit">
+          <div class="orbit-dot"></div>
+        </div>
+        <p>Rotate 360°, zoom, peel anatomical layers, or pick any structure below to inspect its <strong>macro &amp; micro-anatomy</strong>, <strong>step-by-step physiological functions</strong>, <strong>neighboring relations</strong>, <strong>blood/nerve supply</strong>, and <strong>clinical notes</strong>.</p>
+        <div class="quick-picks">
+          <div class="quick-label">High-Detail Landmarks</div>
+          <div class="quick-chips">
+            <button class="quick-chip" data-select="heart">Heart</button>
+            <button class="quick-chip" data-select="brain">Cerebrum</button>
+            <button class="quick-chip" data-select="sciatic_nerve">Sciatic Nerve</button>
+            <button class="quick-chip" data-select="brachial_plexus">Brachial Plexus</button>
+            <button class="quick-chip" data-select="biceps">Biceps</button>
+            <button class="quick-chip" data-select="liver">Liver</button>
+            <button class="quick-chip" data-select="kidneys">Kidneys</button>
+            <button class="quick-chip" data-select="eyes_optic">Eyes &amp; Optic</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="insp-body" class="insp-body hidden">
+        <div class="insp-actions">
+          <button id="btn-focus-part" class="action-btn primary">Focus</button>
+          <button id="btn-isolate-part" class="action-btn">Isolate</button>
+          <button id="btn-hide-part" class="action-btn">Hide</button>
+        </div>
+
+        <div class="meta-row three-col">
+          <div class="meta-pill"><span class="meta-k">Region</span><strong id="insp-region">—</strong></div>
+          <div class="meta-pill"><span class="meta-k">Depth</span><strong id="insp-depth">—</strong></div>
+          <div class="meta-pill"><span class="meta-k">Metrics</span><strong id="insp-metrics">—</strong></div>
+        </div>
+
+        <div class="info-card">
+          <h4>Macro Morphology</h4>
+          <p id="insp-desc"></p>
+        </div>
+
+        <div class="info-card">
+          <h4>Step-by-Step Bodily Functions</h4>
+          <p id="insp-function" class="func-summary"></p>
+          <ul id="insp-detailed-functions" class="detail-list"></ul>
+        </div>
+
+        <div class="info-card">
+          <h4>Location &amp; Anatomical Relations</h4>
+          <p id="insp-location"></p>
+          <p id="insp-relations" class="sub-detail"></p>
+        </div>
+
+        <div class="info-card">
+          <h4>Micro-Anatomy &amp; Histology</h4>
+          <p id="insp-micro"></p>
+        </div>
+
+        <div class="info-card two-col">
+          <div>
+            <h4>Blood Supply</h4>
+            <p id="insp-blood"></p>
+          </div>
+          <div>
+            <h4>Innervation</h4>
+            <p id="insp-nerve"></p>
+          </div>
+        </div>
+
+        <div class="info-card clinical">
+          <h4>Clinical Pearl</h4>
+          <p id="insp-clinical"></p>
+        </div>
+
+        <div class="related-block">
+          <h4>Same System Structures</h4>
+          <div id="insp-related" class="quick-chips"></div>
+        </div>
+      </div>
+    </aside>
+
+    <button id="btn-expand-right" class="floating-toggle right-toggle glass-panel hidden" title="Open Inspector">
+      ‹ Inspector
+    </button>
+
+    <!-- Bottom Camera Control Dock -->
+    <div class="bottom-dock glass-panel">
+      <div class="view-angles">
+        <button class="angle-btn active" data-view="front">Front</button>
+        <button class="angle-btn" data-view="back">Back</button>
+        <button class="angle-btn" data-view="left">Left</button>
+        <button class="angle-btn" data-view="right">Right</button>
+        <button class="angle-btn" data-view="top">Top</button>
+        <button class="angle-btn" data-view="bottom">Bottom</button>
+      </div>
+      <div class="dock-divider"></div>
+      <div class="nav-tools">
+        <button id="btn-mode-orbit" class="tool-btn active" title="Rotate Orbit Mode (Left Drag)">Orbit</button>
+        <button id="btn-mode-pan" class="tool-btn" title="Pan / Move Model (Left Drag)">Pan</button>
+        <button id="btn-zoom-in" class="tool-btn" title="Zoom In">+</button>
+        <button id="btn-zoom-out" class="tool-btn" title="Zoom Out">−</button>
+        <button id="btn-reset-cam" class="tool-btn reset" title="Reset Camera &amp; Selection">Reset</button>
+      </div>
+    </div>
+
+    <!-- Axis Orientation Readout -->
+    <div class="axis-readout glass-panel" aria-hidden="true">
+      <span class="ax x">R/L</span>
+      <span class="ax y">SUP/INF</span>
+      <span class="ax z">ANT/POST</span>
+    </div>
+
+    <!-- Interactive 500-Question Lab Quiz Modal -->
+    <div id="quiz-modal" class="quiz-modal hidden">
+      <div class="quiz-card glass-panel">
+        <!-- Header -->
+        <div class="quiz-top">
+          <div>
+            <span class="system-badge">🧬 500-QUESTION MEDICAL LAB EXAM</span>
+            <h3 id="quiz-progress">Question 1 / 500</h3>
+          </div>
+          <div class="quiz-stats">
+            <span class="quiz-score-box">✅ <strong id="quiz-score">0</strong></span>
+            <span class="quiz-streak-box">🔥 <strong id="quiz-streak">0</strong></span>
+            <span class="quiz-pct-box" id="quiz-pct">0%</span>
+          </div>
+          <button id="btn-close-quiz" class="collapse-btn" title="Close (Esc)">✕</button>
+        </div>
+
+        <!-- Progress bar -->
+        <div class="quiz-progress-bar-wrap">
+          <div id="quiz-progress-bar" class="quiz-progress-bar-fill" style="width:0%"></div>
+        </div>
+
+        <!-- Filters -->
+        <div class="quiz-controls-bar">
+          <select id="quiz-system-filter" class="quiz-select" title="Filter by Body System">
+            <option value="all">All 10 Systems</option>
+          </select>
+          <select id="quiz-diff-filter" class="quiz-select" title="Filter Difficulty">
+            <option value="all">All Levels</option>
+            <option value="Foundational">🟢 Foundational</option>
+            <option value="Clinical">🟡 Clinical</option>
+            <option value="Advanced">🔴 Advanced</option>
+          </select>
+          <select id="quiz-count-select" class="quiz-select" title="Exam Length">
+            <option value="10">10 Q</option>
+            <option value="25">25 Q</option>
+            <option value="50">50 Q</option>
+            <option value="100">100 Q</option>
+            <option value="500" selected>Full 500</option>
+          </select>
+          <label class="quiz-auto-label" title="Automatically go to next question after answering">
+            <input type="checkbox" id="quiz-auto-next" /> Auto-Next
+          </label>
+          <button id="btn-quiz-reload" class="mini-btn accent-pill">▶ Start / Shuffle</button>
+        </div>
+
+        <!-- Category + Jump -->
+        <div class="quiz-jump-row">
+          <span id="quiz-cat-badge" class="cyan-tag">Category</span>
+          <div class="jump-wrap">
+            <span>Jump #</span>
+            <input id="quiz-jump-input" type="number" min="1" max="500" value="1" />
+            <button id="btn-quiz-jump" class="mini-btn">Go</button>
+          </div>
+        </div>
+
+        <!-- Question Prompt -->
+        <p id="quiz-prompt" class="quiz-prompt">Loading questions…</p>
+        <div id="quiz-hint" class="quiz-hint"></div>
+
+        <!-- Answer Options (A/B/C/D) -->
+        <div id="quiz-options" class="quiz-options"></div>
+
+        <!-- Explanation Feedback -->
+        <div id="quiz-feedback" class="quiz-feedback hidden"></div>
+
+        <!-- Footer Nav -->
+        <div class="quiz-footer">
+          <span class="quiz-tip">Keys: 1-4 answer · ← → navigate · Esc close</span>
+          <div style="display:flex;gap:6px;">
+            <button id="btn-quiz-prev" class="action-btn" title="Previous (←)">← Prev</button>
+            <button id="btn-quiz-next" class="action-btn primary" title="Next (→)">Next →</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Quiz End Summary Modal -->
+    <div id="quiz-summary-modal" class="quiz-summary-modal hidden">
+      <div class="quiz-summary-card glass-panel">
+        <h2>🎓 Quiz Complete!</h2>
+        <div id="quiz-summary-body"></div>
+        <div style="display:flex;gap:10px;margin-top:12px;justify-content:center;">
+          <button id="btn-summary-retry" class="action-btn primary">🔄 Retry Same Set</button>
+          <button id="btn-summary-new" class="action-btn">🔀 New Random Set</button>
+          <button id="btn-summary-close" class="action-btn">✕ Close</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="/static/js/app.js"></script>
+</body>
+</html>

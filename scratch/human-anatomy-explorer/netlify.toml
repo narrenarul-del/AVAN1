@@ -1,0 +1,9 @@
+[build]
+  publish = "static"
+  functions = "netlify/functions"
+  command = "echo Build step"
+
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
